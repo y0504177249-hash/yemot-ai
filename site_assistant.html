@@ -72,6 +72,7 @@ const history=[];
 const explorer=document.getElementById('explorer');
 const dirPath=document.getElementById('dirPath');
 const dirList=document.getElementById('dirList');
+const dirStatus=document.getElementById('dirStatus');
 const configText=document.getElementById('configText');
 async function getJson(url){const r=await fetch(url,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw new Error(d.error||'הקריאה נכשלה');return d;}
 function dataLine(parent,title,body){const box=document.createElement('div');box.className='data-item';const strong=document.createElement('strong');strong.textContent=title;box.appendChild(strong);const p=document.createElement('div');p.textContent=body;box.appendChild(p);parent.appendChild(box);}
