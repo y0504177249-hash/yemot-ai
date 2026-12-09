@@ -4073,6 +4073,166 @@ def site_assistant_chat():
         return jsonify({"error": "העוזר אינו זמין כרגע. אפשר לנסות שוב בעוד רגע."}), 503
 
 
+
+
+def _site_assistant_yemot_path(raw):
+    path = str(raw or "/").strip().replace("\\", "/")
+    if not path.startswith("/") or ".." in path.split("/") or not re.fullmatch(r"/[A-Za-z0-9_./ -]{0,180}", path):
+        raise ValueError("נתיב השלוחה אינו תקין")
+    path = "/" + "/".join(part for part in path.split("/") if part)
+    return path if path != "" else "/"
+
+
+def _site_assistant_yemot_get(endpoint, params):
+    response = requests.get(
+        "https://www.call2all.co.il/ym/api/" + endpoint,
+        params={"token": f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}", **params},
+        timeout=18,
+    )
+    response.raise_for_status()
+    data = response.json()
+    if not isinstance(data, dict):
+        raise RuntimeError("Yemot returned an unexpected response")
+    status = str(data.get("responseStatus") or "").upper()
+    if status and status != "OK":
+        raise RuntimeError("Yemot API status: " + status[:40])
+    return data
+
+
+def _site_assistant_redact_ini(contents):
+    safe_lines = []
+    for line in str(contents or "").splitlines():
+        if re.search(r"(?i)(token|password|secret|api[_-]?key|authorization|private[_-]?key)", line):
+            key = line.split("=", 1)[0].strip() if "=" in line else "הגדרה רגישה"
+            safe_lines.append(key + "=[מוסתר]")
+        else:
+            line = re.sub(r"(?<!\d)\+?\d[\d\s().-]{7,}\d(?!\d)", "[מספר מוסתר]", line)
+            safe_lines.append(line)
+    return "\n".join(safe_lines)[:30000]
+
+
+@app.route("/site-assistant/api/yemot/directories")
+@admin_required
+def site_assistant_yemot_directories():
+    try:
+        path = _site_assistant_yemot_path(request.args.get("path", "/"))
+        data = _site_assistant_yemot_get("GetIVR2Dir", {"path": path})
+        files = data.get("files") or []
+        items = []
+        for item in files[:500]:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "")[:120]
+            if not name or name in (".", "..") or "/" in name or "\\" in name:
+                continue
+            file_type = str(item.get("fileType") or "").upper()[:20]
+            items.append({
+                "name": name,
+                "file_type": file_type,
+                "is_directory": file_type in ("DIR", "FOLDER") or bool(item.get("isDir")),
+                "size": int(item.get("size") or 0) if str(item.get("size") or "0").isdigit() else 0,
+            })
+        items.sort(key=lambda x: (not x["is_directory"], x["name"].lower()))
+        return jsonify({"path": path, "items": items, "read_only": True})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print("site assistant Yemot directory read failed:", redact(e)[:180], flush=True)
+        return jsonify({"error": "לא ניתן לקרוא את רשימת השלוחות מימות המשיח כרגע"}), 502
+
+
+@app.route("/site-assistant/api/yemot/config")
+@admin_required
+def site_assistant_yemot_config():
+    try:
+        path = _site_assistant_yemot_path(request.args.get("path", "/"))
+        what = "ivr2:" + (path.rstrip("/") or "") + "/ext.ini"
+        data = _site_assistant_yemot_get("GetTextFile", {"what": what})
+        if "contents" not in data:
+            return jsonify({"error": "לא נמצא קובץ ext.ini בשלוחה הזאת"}), 404
+        return jsonify({
+            "path": path,
+            "filename": "ext.ini",
+            "contents": _site_assistant_redact_ini(data.get("contents")),
+            "read_only": True,
+        })
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print("site assistant Yemot config read failed:", redact(e)[:180], flush=True)
+        return jsonify({"error": "לא ניתן לקרוא את קובץ ההגדרות כרגע"}), 502
+
+
+@app.route("/site-assistant/api/transcripts")
+@admin_required
+def site_assistant_transcripts():
+    try:
+        limit = min(100, max(1, int(request.args.get("limit", "50"))))
+    except ValueError:
+        limit = 50
+    conn = db_connect()
+    if conn is None:
+        return jsonify({"error": "מסד הנתונים אינו מחובר"}), 503
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT created_at, caller_name, heard, answer, assistant_mode
+                   FROM call_transcripts ORDER BY created_at DESC, id DESC LIMIT %s""",
+                (limit,),
+            )
+            rows = cur.fetchall()
+        return jsonify({"items": [
+            {
+                "created_at": row[0].isoformat() if row[0] else "",
+                "name": str(row[1] or "מתקשר")[:40],
+                "heard": str(row[2] or "")[:3000],
+                "answer": str(row[3] or "")[:3000],
+                "assistant_mode": str(row[4] or "smart")[:30],
+            } for row in rows
+        ], "read_only": True})
+    except Exception as e:
+        print("site assistant transcript read failed:", redact(e)[:180], flush=True)
+        return jsonify({"error": "לא ניתן לקרוא את התמלולים כרגע"}), 500
+    finally:
+        conn.close()
+
+
+@app.route("/site-assistant/api/report")
+@admin_required
+def site_assistant_report():
+    conn = db_connect()
+    if conn is None:
+        return jsonify({"error": "מסד הנתונים אינו מחובר"}), 503
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT
+                     (SELECT count(*) FROM caller_profiles),
+                     (SELECT count(*) FROM call_transcripts),
+                     (SELECT count(*) FROM admin_audio_files),
+                     (SELECT count(*) FROM voice_forum_posts),
+                     (SELECT count(*) FROM forum_content_posts)"""
+            )
+            row = cur.fetchone()
+        now = time.time()
+        return jsonify({
+            "database_connected": True,
+            "registered_users": int(row[0] or 0),
+            "transcripts": int(row[1] or 0),
+            "audio_files": int(row[2] or 0),
+            "voice_forum_posts": int(row[3] or 0),
+            "generated_forum_posts": int(row[4] or 0),
+            "active_calls": sum(1 for x in calls.values() if now - x.get("t", now) < 120),
+            "uptime_seconds": int(now - START_TIME),
+            "read_only": True,
+        })
+    except Exception as e:
+        print("site assistant report failed:", redact(e)[:180], flush=True)
+        return jsonify({"error": "הפקת הדוח נכשלה"}), 500
+    finally:
+        conn.close()
+
+
 @app.route("/admin/api/state")
 @admin_required
 def admin_state():

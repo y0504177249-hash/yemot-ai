@@ -18,7 +18,7 @@ main{max-width:850px;margin:auto;padding:24px 16px 60px}header{margin-bottom:18p
 form{display:flex;gap:10px;align-items:flex-end}textarea{flex:1;min-height:58px;max-height:180px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);color:var(--ink);font:inherit}
 button{min-height:46px;padding:10px 18px;border:0;border-radius:10px;background:var(--accent);color:white;font:inherit;cursor:pointer}
 button:disabled{opacity:.5;cursor:wait}.notice{margin-top:12px;color:var(--muted);font-size:13px}
-a{color:var(--accent)}#status{margin:10px 0;color:var(--muted);font-size:14px}
+a{color:var(--accent)}#status{margin:10px 0;color:var(--muted);font-size:14px}.section{margin-top:18px}.section h2{font-size:20px;margin:0 0 10px}.tools-grid{display:grid;grid-template-columns:1fr;gap:12px}.data-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}.data-item{padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}.data-item button{margin-inline-start:8px;min-height:36px;padding:6px 12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:var(--bg);padding:12px;border-radius:9px}input{max-width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font:inherit}.small{font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -32,15 +32,61 @@ a{color:var(--accent)}#status{margin:10px 0;color:var(--muted);font-size:14px}
 <div id="status"></div>
 </div>
 </section>
-<p class="notice">העוזר אינו מבצע שינויים ואינו מציג מפתחות או פרטי זיהוי. לצורך שימוש יש להתחבר תחילה למערכת הניהול.</p>
+<section id="explorer" class="section" hidden>
+<h2>נתוני מערכת – צפייה בלבד</h2>
+<div class="tools-grid">
+ <div class="panel">
+  <h3>שלוחות וקובצי הגדרות</h3>
+  <div class="small">אפשר לעבור בין תיקיות ולקרוא קובצי ext.ini. פרטים רגישים מוסתרים בתצוגה.</div>
+  <label for="dirPath">נתיב שלוחה</label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+   <input id="dirPath" value="/" aria-label="נתיב שלוחה">
+   <button id="loadDirs" type="button">הצג שלוחות</button>
+   <button id="loadRootConfig" type="button">קרא ext.ini</button>
+  </div>
+  <div id="dirStatus" class="small" aria-live="polite"></div>
+  <div id="dirList" class="data-list"></div>
+  <h4>תוכן קובץ ההגדרות</h4><pre id="configText">בחר שלוחה ולחץ על "קרא ext.ini".</pre>
+ </div>
+ <div class="panel">
+  <h3>תמלולים אחרונים</h3>
+  <div class="small">מוצגים עד 50 תמלולים, ללא מספרי טלפון.</div>
+  <button id="loadTranscripts" type="button">טען תמלולים</button>
+  <div id="transcriptStatus" class="small"></div>
+  <div id="transcriptList" class="data-list"></div>
+ </div>
+ <div class="panel">
+  <h3>דוח מצב המערכת</h3>
+  <button id="loadReport" type="button">הפק דוח</button>
+  <div id="reportStatus" class="small"></div>
+  <div id="reportList" class="data-list"></div>
+ </div>
+</div>
+</section>
+<p class="notice">העוזר אינו מבצע שינויים. קריאת השלוחות, קובצי ההגדרות, התמלולים והדוחות מוגנת באימות מנהל. פרטים רגישים מוסתרים ככל האפשר.</p>
 </main>
 <script>
 (()=>{
 const auth=document.getElementById('auth'),chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('message'),send=document.getElementById('send'),messages=document.getElementById('messages'),status=document.getElementById('status');
 const history=[];
+const explorer=document.getElementById('explorer');
+const dirPath=document.getElementById('dirPath');
+const dirList=document.getElementById('dirList');
+const dirStatus=document.getElementById('dirStatus');
+const configText=document.getElementById('configText');
+async function getJson(url){const r=await fetch(url,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw new Error(d.error||'הקריאה נכשלה');return d;}
+function dataLine(parent,title,body){const box=document.createElement('div');box.className='data-item';const strong=document.createElement('strong');strong.textContent=title;box.appendChild(strong);const p=document.createElement('div');p.textContent=body;box.appendChild(p);parent.appendChild(box);}
+async function loadDirectories(path){dirPath.value=path||'/';dirStatus.textContent='טוען שלוחות…';dirList.replaceChildren();try{const d=await getJson('/site-assistant/api/yemot/directories?path='+encodeURIComponent(dirPath.value));dirStatus.textContent='נמצאו '+d.items.length+' פריטים בנתיב '+d.path;for(const item of d.items){const box=document.createElement('div');box.className='data-item';const label=document.createElement('span');label.textContent=(item.is_directory?'📁 ':'📄 ')+item.name;box.appendChild(label);if(item.is_directory){const b=document.createElement('button');b.type='button';b.textContent='פתח';b.addEventListener('click',()=>loadDirectories((d.path==='/'?'':d.path)+'/'+item.name));box.appendChild(b);const c=document.createElement('button');c.type='button';c.textContent='קרא הגדרות';c.addEventListener('click',()=>loadConfig((d.path==='/'?'':d.path)+'/'+item.name));box.appendChild(c);}dirList.appendChild(box);}}catch(e){dirStatus.textContent=e.message;}}
+async function loadConfig(path){configText.textContent='טוען…';try{const d=await getJson('/site-assistant/api/yemot/config?path='+encodeURIComponent(path||'/'));configText.textContent=d.contents||'(קובץ ריק)';}catch(e){configText.textContent=e.message;}}
+async function loadTranscripts(){const box=document.getElementById('transcriptList'),statusBox=document.getElementById('transcriptStatus');box.replaceChildren();statusBox.textContent='טוען תמלולים…';try{const d=await getJson('/site-assistant/api/transcripts?limit=50');statusBox.textContent='נטענו '+d.items.length+' תמלולים';for(const x of d.items){const date=x.created_at?new Date(x.created_at).toLocaleString('he-IL'):'';const card=document.createElement('div');card.className='data-item';const head=document.createElement('strong');head.textContent=(x.name||'מתקשר')+' · '+date;card.appendChild(head);const heard=document.createElement('p');heard.textContent='המתקשר: '+(x.heard||'');card.appendChild(heard);const answer=document.createElement('p');answer.textContent='המערכת: '+(x.answer||'');card.appendChild(answer);box.appendChild(card);}}catch(e){statusBox.textContent=e.message;}}
+async function loadReport(){const box=document.getElementById('reportList'),statusBox=document.getElementById('reportStatus');box.replaceChildren();statusBox.textContent='מפיק דוח…';try{const d=await getJson('/site-assistant/api/report');statusBox.textContent='הדוח עודכן עכשיו';const labels=[['חיבור למסד הנתונים',d.database_connected?'מחובר':'לא מחובר'],['משתמשים רשומים',d.registered_users],['תמלולים',d.transcripts],['קובצי שמע',d.audio_files],['פרסומים בפורום קולי',d.voice_forum_posts],['פרסומים שנוצרו בכלים',d.generated_forum_posts],['שיחות פעילות',d.active_calls],['זמן פעילות בשניות',d.uptime_seconds]];for(const [a,b] of labels)dataLine(box,a,String(b));}catch(e){statusBox.textContent=e.message;}}
+document.getElementById('loadDirs').addEventListener('click',()=>loadDirectories(dirPath.value));
+document.getElementById('loadRootConfig').addEventListener('click',()=>loadConfig(dirPath.value));
+document.getElementById('loadTranscripts').addEventListener('click',loadTranscripts);
+document.getElementById('loadReport').addEventListener('click',loadReport);
 function add(text,who){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;messages.appendChild(el);messages.scrollTop=messages.scrollHeight;}
 fetch('/admin/api/whoami',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
- if(d.auth){auth.textContent='מחובר כמנהל';chat.hidden=false;}
+ if(d.auth){auth.textContent='מחובר כמנהל';chat.hidden=false;explorer.hidden=false;}
  else{auth.innerHTML='כדי להשתמש בעוזר, יש להתחבר תחילה למערכת הניהול: <a href="/admin">כניסה לניהול</a>. לאחר ההתחברות פתח שוב את העוזר.';}
 }).catch(()=>{auth.textContent='לא ניתן לבדוק כרגע את ההתחברות. פתח את מערכת הניהול ונסה שוב.';});
 form.addEventListener('submit',async e=>{
