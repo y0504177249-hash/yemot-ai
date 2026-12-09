@@ -4075,7 +4075,7 @@ def admin_state():
         "uptime": now - START_TIME,
         "active_calls": sum(1 for x in calls.values() if now - x["t"] < 120),
         "store": {"source": _store["source"], "error": _store["error"]},
-        "features": {"email": EMAIL_ENABLED, "webhook": WEBHOOK_ENABLED},
+        "features": {"email": EMAIL_ENABLED, "webhook": WEBHOOK_ENABLED, "forum": True, "voicepack": True, "transitous": True},
         "settings": {k: cfg(k) for k in settings_defaults()},
         "voices": VOICES,
         "default_key": {"mask": key_mask(GEMINI_API_KEY), "state": quota_state("default")},
