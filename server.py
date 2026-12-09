@@ -4007,6 +4007,72 @@ def admin_yiddish_chat():
         return jsonify({"error": "דער שמועס איז יעצט נישט געלונגען. פרוביר נאכאמאל."}), 503
 
 
+
+SITE_ASSISTANT_PROMPT = """אתה עוזר ניהולי בעברית למערכת ימות המשיח.
+אתה פועל במצב קריאה בלבד. אינך רשאי לשנות הגדרות, משתמשים, שלוחות, מפתחות, הרשאות או נתונים.
+ענה רק על סמך נתוני המערכת שסופקו לך. אם הנתון אינו מופיע, אמור שאין לך כרגע גישה אליו.
+אל תבקש סיסמאות, מפתחות API או פרטי התחברות. לעולם אל תציג מפתחות, סודות, מספרי טלפון או פרטים מזהים.
+הסבר בעברית פשוטה, בקצרה ובצורה מעשית. אל תטען שביצעת פעולה כלשהי.
+"""
+
+@app.route("/site-assistant")
+def site_assistant_page():
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), "site_assistant.html"), mimetype="text/html")
+
+
+@app.route("/site-assistant/api/chat", methods=["POST"])
+@admin_required
+def site_assistant_chat():
+    d = request.get_json(silent=True) or {}
+    message = str(d.get("message", "")).strip()
+    history_in = d.get("history") or []
+    if not message or len(message) > 2000 or not isinstance(history_in, list):
+        return jsonify({"error": "נא לכתוב שאלה קצרה (עד 2,000 תווים)."}), 400
+
+    # Collect only non-sensitive, read-only operational indicators.
+    try:
+        state_response = admin_state()
+        state = state_response.get_json() if hasattr(state_response, "get_json") else {}
+        state = state or {}
+        callers = state.get("callers") or []
+        safe_context = {
+            "active_calls": int(state.get("active_calls") or 0),
+            "registered_users": len(callers),
+            "enabled_users": sum(1 for x in callers if x.get("enabled")),
+            "uptime_seconds": int(state.get("uptime") or 0),
+            "features": state.get("features") or {},
+            "storage_status": (state.get("store") or {}).get("source", "לא ידוע"),
+            "storage_error_present": bool((state.get("store") or {}).get("error")),
+            "notifications_count": len(state.get("notifications") or []),
+            "recent_events_count": len(state.get("events") or []),
+        }
+    except Exception as e:
+        print("site assistant context failed:", redact(e), flush=True)
+        safe_context = {"status": "נתוני המערכת לא היו זמינים כרגע"}
+
+    contents = []
+    for item in history_in[-8:]:
+        if not isinstance(item, dict) or item.get("role") not in ("user", "model"):
+            continue
+        txt = str(item.get("text", "")).strip()[:1200]
+        if txt:
+            contents.append(types.Content(role=item["role"], parts=[types.Part(text=txt)]))
+    prompt = "נתוני מערכת עדכניים (נתונים מסוננים ללא פרטי זיהוי או סודות):\\n" + json.dumps(safe_context, ensure_ascii=False) + "\\n\\nשאלת המנהל: " + message
+    contents.append(types.Content(role="user", parts=[types.Part(text=prompt)]))
+    try:
+        result = call_model(contents, types.GenerateContentConfig(
+            system_instruction=SITE_ASSISTANT_PROMPT,
+            max_output_tokens=700,
+        ))
+        answer = (result.text or "").strip()
+        if not answer:
+            raise RuntimeError("empty response")
+        return jsonify({"answer": answer, "mode": "read_only"})
+    except Exception as e:
+        print("site assistant chat failed:", redact(e), flush=True)
+        return jsonify({"error": "העוזר אינו זמין כרגע. אפשר לנסות שוב בעוד רגע."}), 503
+
+
 @app.route("/admin/api/state")
 @admin_required
 def admin_state():
