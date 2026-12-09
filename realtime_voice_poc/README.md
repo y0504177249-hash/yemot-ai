@@ -67,3 +67,9 @@ Only share non-secret capability answers. SIP credentials, if needed, must be en
 
 ## Current next step
 Choose a suitable always-on Linux host that allows inbound UDP and has a public IP. Before paying for anything, check whether the user already has an eligible machine / server or whether the PBX provider offers a test SIP destination. No live deployment is performed by this POC branch.
+## Candidate free hosting: Oracle Cloud Always Free (not provisioned)
+- Oracle documents an Always Free Ampere A1 allowance equivalent to 2 OCPUs and 12 GB RAM, plus up to 200 GB block storage and public networking resources in the home region.
+- Capacity is not guaranteed; the console may report Out of host capacity. Oracle may reclaim an idle Always Free VM when CPU, network and (for A1) memory remain below its stated thresholds over a 7-day period.
+- This is a candidate for a SIP gateway and lightweight agent orchestration, not a guarantee that all Hebrew ASR + LLM + TTS models will run with acceptable latency on the same VM.
+- Do not upgrade to Pay As You Go or create paid resources without the user's explicit approval. Set budget / compartment safeguards before any paid experimentation.
+- Before provisioning, confirm the account's home region has A1 capacity, a public IPv4 can be assigned, and SIP/RTP UDP ingress can be opened in both the VCN security rules and host firewall.
