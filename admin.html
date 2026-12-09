@@ -182,6 +182,7 @@
         'שיחות פעילות: ' + S.active_calls + '  |  הגדרות נשמרות ב' + (st.source === 'google' ? 'חשבון גוגל שלך' : 'שרת (זמני)') +
         '  |  פועל ' + Math.max(1, Math.round(S.uptime / 60)) + ' דקות')
     ];
+    if (S.features && S.features.forum) kids.push(h('a', { href: '/forum', target: '_blank', rel: 'noopener noreferrer', style: 'display:inline-flex;align-items:center;text-decoration:none;border:1px solid var(--rule);border-radius:8px;padding:8px 14px;min-height:40px;color:var(--ink);margin-top:12px' }, 'פורום התכנים'));
     if (st.error) kids.push(h('div', { class: 'warnbox' }, 'השמירה הקבועה לא זמינה כרגע (' + st.error + '). ההגדרות יישמרו רק עד הפעלה מחדש של השרת. עדכן את הסקריפט בגוגל לפי ההוראות כדי שיישמרו תמיד.'));
     kids.push(h('div', { class: 'bar' },
       h('button', { class: 'quiet', onclick: function () { say('מרענן...'); load().then(function () { say('עודכן'); }); } }, 'רענון'),
@@ -510,7 +511,8 @@
       h('h2', null, 'הודעות שמע'),
       h('p', { class: 'sub' }, 'העלה קובצי MP3 או ZIP של הודעות המערכת. הקבצים נשמרים במסד הנתונים ומופרדים בין הפרויקטים.'),
       h('label', { class: 'f' }, 'בחירת קובץ ZIP או MP3'), picker,
-      h('div', { class: 'bar' }, h('button', { type: 'button', onclick: upload }, 'העלאת הודעות שמע')),
+      h('div', { class: 'bar' }, h('button', { type: 'button', onclick: upload }, 'העלאת הודעות שמע'),
+        (S.features && S.features.voicepack) ? h('button', { type: 'button', class: 'quiet', onclick: function () { window.open('/admin/voicepack', '_blank', 'noopener'); } }, 'יצירת 40 הקראות קוליות') : null),
       status, rows);
     loadAudio();
     return section;
@@ -697,7 +699,24 @@
     return box;
   }
 
-  function render() { app.replaceChildren(header(), notificationsPanel(), callersPanel(), keyPoolPanel(), databasePanel(), audioPanel(), settingsPanel(), transcriptsPanel(), eventsPanel()); }
+  function footerPanel() {
+    var links = [
+      h('a', { href: 'https://github.com/y0504177249-hash/yemot-ai', target: '_blank', rel: 'noopener' }, 'קוד המקור והרישיון'),
+      h('span', null, 'AGPL-3.0-or-later')
+    ];
+    if (S.features && S.features.transitous) {
+      links.push(h('a', { href: 'https://transitous.org/sources/', target: '_blank', rel: 'noopener' }, 'מקורות Transitous'));
+      links.push(h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© תורמי OpenStreetMap'));
+      links.push(h('a', { href: 'https://github.com/y0504177249-hash/yemot-ai/blob/deploy/yemot-smart-search/TRANSITOUS_NOTICE.md', target: '_blank', rel: 'noopener' }, 'תנאי שימוש וייחוס'));
+    }
+    return h('footer', { style: 'margin:24px auto 12px;padding:14px 18px;max-width:1100px;text-align:center;font-size:13px;color:var(--mute);line-height:1.8;border-top:1px solid var(--rule)' }, links.reduce(function (all, item, index) {
+      if (index) all.push(' · ');
+      all.push(item);
+      return all;
+    }, []));
+  }
+
+  function render() { app.replaceChildren(header(), notificationsPanel(), callersPanel(), keyPoolPanel(), databasePanel(), audioPanel(), settingsPanel(), transcriptsPanel(), eventsPanel(), footerPanel()); }
   function load() {
     return api('GET', 'state').then(function (j) { S = j; render(); }).catch(function (e) { if (e.message !== 'auth') say(e.message, true); });
   }
