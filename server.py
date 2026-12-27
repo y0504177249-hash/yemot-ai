@@ -2571,8 +2571,9 @@ def utilities_menu_text(message=""):
         "לבדיקת מזג אוויר הקש אחת. לחישוב הקש שתיים. "
         "להמרת יחידות ומטבעות הקש שלוש. לתרגום הקש ארבע. "
         "לחיפוש מהיר הקש חמש. למפות ולתכנון מסלול הקש שש. "
-        "לחזרה לתפריט הראשי הקש אפס. "
-        "לחזרה לתפריט הקודם הקש כוכבית. לחזרה לתפריט הראשי הקש סולמית."
+        "לפורום הקולי ולתכנים שנוצרו במערכת הקש שבע. "
+        "להמשך השיחה הקודמת הקש שמונה. "
+        "לחזרה לתפריט הראשי הקש אפס. לחזרה לתפריט הקודם הקש כוכבית. לסולמית לתפריט הראשי."
     )
 
 
@@ -2583,6 +2584,8 @@ UTILITY_ACTIONS = {
     "4": ("utility_translation", "תרגום", "אמור את הטקסט ואת שפת היעד לתרגום."),
     "5": ("utility_research", "חיפוש מהיר", "אמור מה תרצה לחפש ולבדוק."),
     "6": ("utility_map", "מפות", "במשפט אחד אמור את המוצא, היעד, תאריך ושעת היציאה או ההגעה, והאם אתה מעדיף תחבורה ציבורית או הליכה ברגל."),
+    "7": ("utility_forum", "הפורום הקולי והתכנים", ""),
+    "8": ("utility_resume", "המשך השיחה הקודמת", ""),
 }
 
 
@@ -2590,17 +2593,25 @@ def utilities_area(st, p, call_id):
     if st.get("awaiting"):
         st["awaiting"] = False
         val = (p.get(st.get("field", "")) or "").strip()
-        if val in ("*", "#"):
-            return return_to_main_menu(st)
-        if val in ("0", "9", ""):
+        if val in ("*", "0", ""):
             st["menu_stage"] = "root"
             return _digits(st, main_menu_text())
+        if val == "#":
+            return return_to_main_menu(st)
+        if val == "9":
+            return _digits(st, utilities_menu_text())
         selected = UTILITY_ACTIONS.get(val)
         if not selected:
             return _digits(st, utilities_menu_text("לא זיהיתי את הבחירה"))
         action, label, prompt = selected
+        if action == "utility_forum":
+            st["menu_stage"] = "forum"
+            st["forum_parent_menu"] = "utilities"
+            st["forum_stage"] = "menu"
+            return _digits(st, forum_menu_text())
+        if action == "utility_resume":
+            return resume_last_conversation(st, call_id, p.get("ApiPhone", ""))
         if action == "utility_map":
-            # A one-shot route request, not a free-form tools chat.
             st["menu_stage"] = "utility_map"
             st["tools_chat"] = False
             st["tools_busy"] = True
@@ -2620,7 +2631,6 @@ def utilities_area(st, p, call_id):
         st["turn"] += 1
         return Response(read_command("בחרת " + label + ". " + prompt + " כדי לחזור לתפריט הראשי אמור חזרה לתפריט.", call_id, st["turn"]), mimetype="text/plain")
     return _digits(st, utilities_menu_text())
-
 
 def forum_menu_text(message=""):
     prefix = (message + ". ") if message else ""
