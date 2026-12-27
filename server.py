@@ -42,6 +42,34 @@ YEMOT_PASSWORD = os.environ["YEMOT_PASSWORD"]
 # Prefer a dedicated Yemot API key; retain account/password auth as a fallback.
 YEMOT_API_KEY = os.environ.get("YEMOT_API_KEY", "").strip()
 YEMOT_TOKEN = YEMOT_API_KEY or f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}"
+
+# Read-only authentication check using the permanent API key.
+# Never log the key or customer/session details.
+def _check_yemot_api_key():
+    if not YEMOT_API_KEY:
+        print("Yemot API authentication check: YEMOT_API_KEY is missing from this service environment", flush=True)
+        return
+    try:
+        check = requests.get(
+            "https://www.call2all.co.il/ym/api/GetSession",
+            headers={"authorization": YEMOT_API_KEY},
+            timeout=12,
+        )
+        try:
+            payload = check.json()
+        except Exception:
+            payload = {}
+        if check.ok and isinstance(payload, dict) and payload.get("responseStatus") == "OK":
+            print("Yemot API authentication check: OK (GetSession)", flush=True)
+        else:
+            status = payload.get("responseStatus", "HTTP_" + str(check.status_code)) if isinstance(payload, dict) else "INVALID_RESPONSE"
+            code = payload.get("messageCode", "n/a") if isinstance(payload, dict) else "n/a"
+            print(f"Yemot API authentication check: FAILED status={status} code={code}", flush=True)
+    except Exception as check_error:
+        print("Yemot API authentication check: NETWORK_ERROR " + type(check_error).__name__, flush=True)
+
+
+_check_yemot_api_key()
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GOOGLE_MAPS_API_KEY = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
 # Maps routing is billable; require an explicit opt-in in addition to the API key.
