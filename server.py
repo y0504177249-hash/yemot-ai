@@ -2139,6 +2139,27 @@ def tools_menu_text():
     )
 
 
+def return_to_main_menu(st):
+    st["menu_stage"] = "root"
+    st["main_menu"] = True
+    st["pa_mode"] = "menu"
+    st["is_admin"] = False
+    st["awaiting"] = False
+    st["tools_chat"] = False
+    st["tools_busy"] = False
+    st["tools_recording"] = False
+    st["forum_busy"] = False
+    st["forum_recording"] = False
+    st["status"] = "idle"
+    st["last"] = None
+    st.pop("tools_action", None)
+    st.pop("tools_prompt", None)
+    st.pop("utility_action", None)
+    st.pop("tool_clarifications_done", None)
+    st.pop("tool_clarification_waiting", None)
+    st["turn"] += 1
+    return _digits(st, main_menu_text())
+
 def tools_area(st, p, call_id, phone, recorded, use_yiddish):
     if st.get("tools_chat"):
         return None
@@ -2382,7 +2403,10 @@ def utilities_menu_text(message=""):
         prefix + "תפריט כלים שימושיים. "
         "לבדיקת מזג אוויר הקש אחת. לחישוב הקש שתיים. "
         "להמרת יחידות ומטבעות הקש שלוש. לתרגום הקש ארבע. "
-        "לחיפוש מהיר הקש חמש. לחזרה לתפריט הראשי הקש אפס."
+        "לחיפוש מהיר הקש חמש. "
+        "לפורום הקולי ולתכנים שנוצרו במערכת הקש שש. "
+        "להמשך השיחה הקודמת הקש שבע. "
+        "לחזרה לתפריט הראשי הקש אפס. לחזרה לתפריט הקודם הקש כוכבית. לסולמית לתפריט הראשי."
     )
 
 
@@ -2392,6 +2416,8 @@ UTILITY_ACTIONS = {
     "3": ("utility_conversion", "המרת יחידות ומטבעות", "אמור מה להמיר, מאיזו יחידה או מטבע ולאיזו יחידה או מטבע."),
     "4": ("utility_translation", "תרגום", "אמור את הטקסט ואת שפת היעד לתרגום."),
     "5": ("utility_research", "חיפוש מהיר", "אמור מה תרצה לחפש ולבדוק."),
+    "6": ("utility_forum", "הפורום הקולי והתכנים", ""),
+    "7": ("utility_resume", "המשך השיחה הקודמת", ""),
 }
 
 
@@ -2399,22 +2425,34 @@ def utilities_area(st, p, call_id):
     if st.get("awaiting"):
         st["awaiting"] = False
         val = (p.get(st.get("field", "")) or "").strip()
-        if val in ("0", "9", ""):
+        if val in ("*", "0", ""):
             st["menu_stage"] = "root"
             return _digits(st, main_menu_text())
+        if val == "#":
+            return return_to_main_menu(st)
+        if val == "9":
+            return _digits(st, utilities_menu_text())
         selected = UTILITY_ACTIONS.get(val)
         if not selected:
             return _digits(st, utilities_menu_text("לא זיהיתי את הבחירה"))
         action, label, prompt = selected
+        if action == "utility_forum":
+            st["menu_stage"] = "forum"
+            st["forum_parent_menu"] = "utilities"
+            st["forum_stage"] = "menu"
+            return _digits(st, forum_menu_text())
+        if action == "utility_resume":
+            return resume_last_conversation(st, call_id, p.get("ApiPhone", ""))
         st["menu_stage"] = "utility_chat"
         st["tools_chat"] = True
         st["tools_action"] = action
+        st["tool_clarifications_done"] = False
+        st["tool_clarification_waiting"] = False
         st["last"] = None
         st["status"] = "idle"
         st["turn"] += 1
         return Response(read_command("בחרת " + label + ". " + prompt + " כדי לחזור לתפריט הראשי אמור חזרה לתפריט.", call_id, st["turn"]), mimetype="text/plain")
     return _digits(st, utilities_menu_text())
-
 
 def forum_menu_text(message=""):
     prefix = (message + ". ") if message else ""
