@@ -42,6 +42,9 @@ YEMOT_PASSWORD = os.environ["YEMOT_PASSWORD"]
 # Prefer a dedicated Yemot API key; retain account/password auth as a fallback.
 YEMOT_API_KEY = os.environ.get("YEMOT_API_KEY", "").strip()
 YEMOT_TOKEN = YEMOT_API_KEY or f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}"
+# Optional shared bearer secret passed by Yemot's api_add_N parameter.
+YEMOT_IVR_SHARED_SECRET = os.environ.get("YEMOT_IVR_SHARED_SECRET", "").strip()
+IVR_AUTH_READY = False
 
 # Read-only authentication check using the permanent API key.
 # Never log the key or customer/session details.
@@ -116,6 +119,69 @@ def _check_yemot_api_key():
 
 
 _check_yemot_api_key()
+
+
+def _configure_ivr_shared_secret():
+    """Add and verify a shared secret parameter on the Yemot root API extension."""
+    global IVR_AUTH_READY
+    if not YEMOT_IVR_SHARED_SECRET:
+        print("Yemot IVR shared-secret authentication: not configured", flush=True)
+        return
+    try:
+        file_response = requests.get(
+            "https://www.call2all.co.il/ym/api/GetTextFile",
+            params={"token": YEMOT_TOKEN, "what": "ivr2:ext.ini"},
+            timeout=12,
+        )
+        file_payload = file_response.json() if file_response.ok else {}
+        if not isinstance(file_payload, dict) or file_payload.get("responseStatus") != "OK":
+            raise RuntimeError("could not read root extension settings")
+        contents = str(file_payload.get("contents") or "")
+        entries = {}
+        for line in contents.splitlines():
+            key, sep, value = line.partition("=")
+            match = re.fullmatch(r"api_add_(\\d+)", key.strip(), re.IGNORECASE)
+            if sep and match:
+                entries[int(match.group(1))] = value.strip()
+        secret_index = next(
+            (idx for idx, value in entries.items() if value.partition("=")[0].strip() == "ivr_secret"),
+            None,
+        )
+        if secret_index is None:
+            secret_index = max(entries.keys(), default=-1) + 1
+        if entries.get(secret_index) != "ivr_secret=" + YEMOT_IVR_SHARED_SECRET:
+            update = requests.get(
+                "https://www.call2all.co.il/ym/api/UpdateExtension",
+                params={
+                    "token": YEMOT_TOKEN,
+                    "path": "ivr2:",
+                    f"api_add_{secret_index}": "ivr_secret=" + YEMOT_IVR_SHARED_SECRET,
+                },
+                timeout=15,
+            )
+            update_payload = update.json() if update.ok else {}
+            if not isinstance(update_payload, dict) or update_payload.get("responseStatus") != "OK":
+                raise RuntimeError("Yemot did not accept the root extension update")
+        verify = requests.get(
+            "https://www.call2all.co.il/ym/api/GetTextFile",
+            params={"token": YEMOT_TOKEN, "what": "ivr2:ext.ini"},
+            timeout=12,
+        )
+        verify_payload = verify.json() if verify.ok else {}
+        verified = str(verify_payload.get("contents") or "") if isinstance(verify_payload, dict) else ""
+        if not re.search(
+            r"(?m)^api_add_" + str(secret_index) + r"=ivr_secret=" + re.escape(YEMOT_IVR_SHARED_SECRET) + r"\\s*$",
+            verified,
+        ):
+            raise RuntimeError("root extension shared-secret verification failed")
+        IVR_AUTH_READY = True
+        print("Yemot IVR shared-secret authentication: configured and verified", flush=True)
+    except Exception as e:
+        IVR_AUTH_READY = False
+        print("Yemot IVR shared-secret authentication: NOT ACTIVE (" + type(e).__name__ + ")", flush=True)
+
+
+_configure_ivr_shared_secret()
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GOOGLE_MAPS_API_KEY = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
 # Maps routing is billable; require an explicit opt-in in addition to the API key.
@@ -3241,6 +3307,15 @@ def _pa_handle(st, mode, val, call_id, phone):
 
 @app.route("/ivr", methods=["GET", "POST"])
 def ivr():
+    if YEMOT_IVR_SHARED_SECRET:
+        supplied_secret = request.values.get("ivr_secret", "")
+        if not IVR_AUTH_READY or not hmac.compare_digest(
+            supplied_secret.encode("utf-8"), YEMOT_IVR_SHARED_SECRET.encode("utf-8")
+        ):
+            return Response(
+                "id_list_message=t-אין הרשאה לגשת לשירות&go_to_folder=hangup",
+                mimetype="text/plain",
+            )
     p = request.values
     call_id = p.get("ApiCallId", "unknown")
     _tls.call_id = call_id
