@@ -399,6 +399,20 @@ def system_prompt():
                 "utility_map": "המשתמש בחר כלי מפות חד-פעמי, לא צ'אט. לאחר בקשה במשפט אחד, חלץ origin, destination, travel_mode (TRANSIT או WALK), time_kind (departure או arrival) ו-time_value בפורמט ISO 8601 עם אזור הזמן Asia/Jerusalem. אם פרט כלשהו חסר או לא ברור, החזר clarification_question במשפט אחד שמבקש את כל הפרטים החסרים יחד. כשכל הפרטים ברורים, החזר map_request עם השדות האלו והשאר answer ריק. לעולם אל תמציא מסלול, תחנה, קו או הוראה; השרת יחזיר הוראות רק משירות המפות."
             }
             text += " " + action_prompts.get(tool_action, "")
+        if selected_mode == "central" and tools_allowed:
+            text += (
+                " בעוזר המרכזי אתה רשאי לבחור בעצמך את הכלי המתאים לבקשת המשתמש, ולא רק להשיב בצ'אט. "
+                "למסלול או ניווט החזר map_request עם origin, destination, travel_mode (TRANSIT או WALK), "
+                "time_kind (departure או arrival) ו-time_value בפורמט ISO 8601 עם אזור הזמן Asia/Jerusalem; "
+                "אם חסר פרט, שאל במשפט אחד מה חסר ואל תמציא מסלול. "
+                "ליצירת הסכת החזר create_podcast בפורמט הקיים. ליצירת תמונה החזר create_image בפורמט הקיים "
+                "ובקש אישור לפני שליחת מייל. לכתיבה, מדריך, תוכנית או מחקר שהמשתמש מבקש לפרסם, החזר "
+                "forum_content עם title, content ו-content_type. פרסם רק תוכן כללי ולא פרטי; לעולם אל תפרסם "
+                "מיילים, מספרי טלפון, פרטים מזהים, תוכן דואר או סיכומי קבצים אישיים. "
+                "למזג אוויר ולמידע עדכני השתמש ב-lookup. אל תטען שבוצעה פעולה לפני שהשרת אישר אותה. "
+                "לפני יצירה משמעותית שאל פעם אחת שאלת מיקוד אחת שמרכזת קהל יעד, מטרה, אורך, סגנון ומגבלות; "
+                "אחרי תשובת המשתמש צור את התוצר בלי לחזור על השאלה."
+            )
         if selected_mode == "tools" and tool_action in CREATION_ACTIONS:
             if clarification_done:
                 text += " המשתמש כבר ענה על שאלת המיקוד. השתמש בכל התשובות שכבר ניתנו והתחל ליצור; אל תשאל שוב על פרטים שכבר נענו. שאל רק אם פרט חיוני לביצוע חסר באמת."
@@ -2007,16 +2021,26 @@ def ask_gemini(call_id, audio_bytes, phone=""):
     with lock:
         tool_state = calls.get(call_id)
         clarification_already_asked = bool(tool_state and tool_state.get("tool_clarifications_done"))
-    if assistant_mode == "tools" and tool_action in CREATION_ACTIONS and not clarification_already_asked:
-        # Always collect focused details once before making a creative artifact.
-        answer = clarification_question or default_tool_clarification(tool_action)
+    central_creation_requested = (
+        assistant_mode == "central"
+        and any(isinstance(item, dict) for item in (create_podcast, create_image, forum_content))
+    )
+    if (
+        assistant_mode == "tools" and tool_action in CREATION_ACTIONS and not clarification_already_asked
+    ) or (central_creation_requested and not clarification_already_asked):
+        # Ask once for focused details before creating an artifact.
+        answer = clarification_question or (
+            default_tool_clarification(tool_action) if tool_action in CREATION_ACTIONS
+            else "כדי להכין את התוצר בצורה מדויקת, למי הוא מיועד, מה המטרה, מה האורך והסגנון הרצויים, ומה חשוב לכלול או להימנע ממנו?"
+        )
         suppress_actions = True
         with lock:
             tool_state = calls.get(call_id)
             if tool_state is not None:
                 tool_state["tool_clarifications_done"] = True
-                tool_state["tool_clarification_waiting"] = True
-    elif clarification_question and assistant_mode == "tools" and tool_action:
+                if assistant_mode == "tools":
+                    tool_state["tool_clarification_waiting"] = True
+    elif clarification_question and assistant_mode in ("tools", "central") and (tool_action or assistant_mode == "central"):
         answer = clarification_question
         suppress_actions = True
         with lock:
@@ -2053,7 +2077,7 @@ def ask_gemini(call_id, audio_bytes, phone=""):
             else:
                 _tls.kind = "image"
                 answer = prepare_image_email(call_id, phone, create_image)
-        elif tool_action == "utility_map":
+        elif tool_action == "utility_map" or (assistant_mode == "central" and isinstance(map_request, dict)):
             if not tools_allowed:
                 answer = "אין לך הרשאה להשתמש בכלי מפות"
             elif not isinstance(map_request, dict):
@@ -2070,7 +2094,7 @@ def ask_gemini(call_id, audio_bytes, phone=""):
                         tool_state = calls.get(call_id)
                         if tool_state is not None:
                             tool_state["tool_clarification_waiting"] = True
-        elif isinstance(forum_content, dict) and tool_action in CREATION_ACTIONS:
+        elif isinstance(forum_content, dict) and (tool_action in CREATION_ACTIONS or assistant_mode == "central"):
             if not tools_allowed:
                 answer = "אין לך הרשאה להשתמש בכלי יצירת תוכן"
             else:
@@ -2227,7 +2251,7 @@ def worker(call_id, recorded, phone="", use_yiddish=None, assistant_mode=None, t
             turn = (st["turn"] + 1) if st is not None else 1
         try:
             t2 = time.time()
-            full_text = answer + ". לשאלה נוספת דבר, ובסיום הקש סולמית."
+            full_text = answer
             wav = tts_wav(full_text, voice)
             name = "a" + re.sub(r"[^0-9a-zA-Z]", "", call_id)[:10] + str(turn % 2)
             audio_path = upload_to_yemot(wav, name)
