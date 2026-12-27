@@ -73,6 +73,30 @@ def _check_yemot_api_key():
                             if name:
                                 dir_names.append(name)
                     print("Yemot read-only root inventory: OK folders=" + ",".join(dir_names[:80]), flush=True)
+                    # Read only extension metadata for the root and existing menu entries.
+                    for extension_file in ("ivr2:ext.ini", "ivr2:/ext.ini", "ivr2:8/ext.ini", "ivr2:0/ext.ini", "ivr2:1/ext.ini", "ivr2:2/ext.ini", "ivr2:3/ext.ini", "ivr2:4/ext.ini", "ivr2:5/ext.ini", "ivr2:6/ext.ini", "ivr2:7/ext.ini"):
+                        try:
+                            file_response = requests.get(
+                                "https://www.call2all.co.il/ym/api/GetTextFile",
+                                params={"token": YEMOT_API_KEY, "what": extension_file},
+                                timeout=10,
+                            )
+                            file_payload = file_response.json() if file_response.ok else {}
+                            if isinstance(file_payload, dict) and file_payload.get("responseStatus") == "OK":
+                                safe_values = {}
+                                for line in str(file_payload.get("contents") or "").splitlines():
+                                    key, separator, value = line.partition("=")
+                                    key = key.strip().lower()
+                                    if not separator:
+                                        continue
+                                    if key in ("type", "title", "go_to_folder", "api_hangup_send"):
+                                        safe_values[key] = value.strip()[:100]
+                                    elif key == "api_link":
+                                        safe_values["api_link_configured"] = bool(value.strip())
+                                if safe_values:
+                                    print("Yemot extension metadata " + extension_file + ": " + json.dumps(safe_values, ensure_ascii=False), flush=True)
+                        except Exception:
+                            pass
                 else:
                     print("Yemot read-only root inventory: unavailable", flush=True)
             except Exception as inventory_error:
