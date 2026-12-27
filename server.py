@@ -3401,7 +3401,7 @@ def ivr():
     recorded = recorded_all[-1] if recorded_all else None
     current_call_state = calls.get(call_id) or {}
     if current_call_state.get("expect") == "text":
-        say_turns = [int(k[3:]) for k in p.keys() if re.fullmatch(r"say\\d+", k)]
+        say_turns = [int(k[3:]) for k in p.keys() if re.fullmatch(r"say\d+", k)]
         if say_turns:
             say_values = p.getlist(f"say{max(say_turns)}")
             last_say = say_values[-1].strip() if say_values else ""
