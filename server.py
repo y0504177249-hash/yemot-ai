@@ -510,20 +510,13 @@ app = Flask(__name__)
 # ושלוחה 8 נשארת תיקיית ההקלטות ואינה עוד תפריט ראשי.
 # מפעילים באמצעות CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS=1 ב-Render.
 if os.environ.get("CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS") == "1":
+    # Only the system root and legacy entry extension 8 lead to the new 0-5 menu.
+    # Do not rewrite numeric child folders: the IVR API handles DTMF choices itself.
     yemot_extensions = (
-        ("ivr2:", "he", "menu", "התפריט הראשי"),
-        ("ivr2:0", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:1", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:2", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:3", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:4", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:5", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:6", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:7", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:8", "he", "redirect", "מעבר לתפריט הראשי"),
-        ("ivr2:1/1", "yi", "redirect", "מעבר לתפריט הראשי"),
+        ("ivr2:", "תפריט ראשי"),
+        ("ivr2:8", "תפריט ראשי"),
     )
-    for extension_path, language, mode, title in yemot_extensions:
+    for extension_path, title in yemot_extensions:
         try:
             setup_response = requests.get(
                 "https://www.call2all.co.il/ym/api/UpdateExtension",
@@ -532,7 +525,7 @@ if os.environ.get("CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS") == "1":
                     "path": extension_path,
                     "type": "api",
                     "title": title,
-                    "api_link": f"https://yemot-smart-search.onrender.com/ivr?lang={language}&mode={mode}",
+                    "api_link": "https://yemot-smart-search.onrender.com/ivr?lang=he&mode=menu",
                     "api_hangup_send": "yes",
                 },
                 timeout=20,
@@ -540,10 +533,11 @@ if os.environ.get("CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS") == "1":
             setup_response.raise_for_status()
             setup_result = setup_response.json()
             if setup_result.get("responseStatus") != "OK":
-                raise RuntimeError("Yemot returned a non-OK response")
-            print(f"Yemot {extension_path} mode={mode} language={language} update: OK", flush=True)
+                raise RuntimeError("Yemot returned status " + str(setup_result.get("responseStatus", "unknown")))
+            print("Yemot " + extension_path + " main menu update: OK", flush=True)
         except Exception as setup_error:
-            print(f"Yemot {extension_path} update failed:", redact(setup_error)[:300], flush=True)
+            print("Yemot " + extension_path + " update failed:", redact(setup_error)[:300], flush=True)
+
 client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=20000))
 _clients = {}
 _tls = threading.local()
