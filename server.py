@@ -1111,7 +1111,30 @@ def active_extension_path():
     return getattr(_tls, "extension_path", EXTENSION_PATH)
 
 
+def expect_input(call_id, kind):
+    st = calls.get(call_id)
+    if st is not None:
+        st["expect"] = kind
+
+
 def read_command(prompt_text, call_id, turn):
+    # שיחה רציפה: זיהוי דיבור, ההקלטה מסתיימת בשתיקה ואין צורך להקיש
+    expect_input(call_id, "text")
+    return f"read=t-{clean_for_tts(prompt_text)}=say{turn},no,voice,,,,2,60,record"
+
+
+def spoken_input(params):
+    # הערך האחרון שזוהה, עם מזהה ייחודי כדי שגם משפט שחוזר ייחשב חדש
+    turns = [int(k[3:]) for k in params.keys() if re.fullmatch(r"say\d+", k)]
+    if not turns:
+        return None
+    values = params.getlist(f"say{max(turns)}")
+    text = values[-1].strip()
+    return f"text:{max(turns)}:{len(values)}:{text}" if text else None
+
+
+def record_command(prompt_text, call_id, turn):
+    expect_input(call_id, "audio")
     # מקריא טקסט ואז מקליט. ההקלטה מסתיימת בהקשת סולמית (#). שם הקובץ שונה בכל סבב.
     fname = "q" + re.sub(r"[^0-9a-zA-Z]", "", call_id)[:10] + str(turn)
     return f"read=t-{clean_for_tts(prompt_text)}=question,no,record,{active_record_path()},{fname},no,yes,no"
@@ -1954,7 +1977,8 @@ def ask_gemini(call_id, audio_bytes, phone=""):
                 history.append(types.Content(role="model", parts=[types.Part(text=answer_old)]))
         history[:] = history[-12:]
         _history_loaded.add(history_key)
-    parts = [types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav")]
+    parts = ([types.Part(text="המתקשר אמר: " + audio_bytes)] if isinstance(audio_bytes, str)
+             else [types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav")])
     with lock:
         st0 = calls.get(call_id)
         has_pending = bool(st0 and st0.get("pending"))
@@ -2176,7 +2200,7 @@ def worker(call_id, recorded, phone="", use_yiddish=None, assistant_mode=None, t
     failed = False
     err = ""
     try:
-        audio = download_recording(recorded)
+        audio = recorded.split(":", 3)[3] if recorded.startswith("text:") else download_recording(recorded)
         print(f"timing: download {time.time() - t0:.1f}s, {len(audio)} bytes", flush=True)
         t1 = time.time()
         answer, change_voice = ask_gemini(call_id, audio, phone)
@@ -2343,7 +2367,7 @@ def tools_area(st, p, call_id, phone, recorded, use_yiddish):
             ).start()
             return Response(wait_command(), mimetype="text/plain")
         return Response(
-            read_command(st.get("tools_prompt") or "אמור את בקשתך ובסיום הקש סולמית", call_id, st["turn"]),
+            read_command(st.get("tools_prompt") or "אמור את בקשתך", call_id, st["turn"]),
             mimetype="text/plain",
         )
 
@@ -2547,7 +2571,6 @@ def main_menu_area(st, p, call_id, phone, recorded):
                 st["pa_mode"] = "code"
                 return phone_area(st, p, call_id, phone, recorded)
             if val == "0":
-                return Response("go_to_folder=/0", mimetype="text/plain")
                 st["selected_assistant_mode"] = "central"
                 st["menu_stage"] = "assistant_chat"
                 st["main_menu"] = True
@@ -2897,7 +2920,7 @@ def forum_area(st, p, call_id, phone, recorded):
             st["started"] = time.time()
             threading.Thread(target=forum_worker, args=(call_id, recorded, phone), daemon=True).start()
             return Response(wait_command(), mimetype="text/plain")
-        return Response(read_command("אמור את ההודעה לפורום ובסיום הקש סולמית.", call_id, st["turn"]), mimetype="text/plain")
+        return Response(record_command("אמור את ההודעה לפורום ובסיום הקש סולמית.", call_id, st["turn"]), mimetype="text/plain")
 
     if st.get("awaiting"):
         st["awaiting"] = False
@@ -2930,7 +2953,7 @@ def forum_area(st, p, call_id, phone, recorded):
                 st["forum_recording"] = True
                 st["last"] = None
                 st["turn"] += 1
-                return Response(read_command("אמור את ההודעה לפורום ובסיום הקש סולמית.", call_id, st["turn"]), mimetype="text/plain")
+                return Response(record_command("אמור את ההודעה לפורום ובסיום הקש סולמית.", call_id, st["turn"]), mimetype="text/plain")
             return _digits(st, forum_menu_text("לא זיהיתי את הבחירה"))
         if stage == "pick":
             if val == "#":
@@ -3042,6 +3065,7 @@ def phone_area(st, p, call_id, phone, recorded):
             return Response(wait_command(), mimetype="text/plain")
         st["turn"] += 1
         fname = "n" + re.sub(r"[^0-9a-zA-Z]", "", call_id)[:10] + str(st["turn"])
+        st["expect"] = "audio"
         return Response(f"read=t-{clean_for_tts('אמור את שמך הפרטי ובסיום הקש סולמית')}=question,no,record,{active_record_path()},{fname},no,yes,no", mimetype="text/plain")
 
     if st.get("awaiting"):
@@ -3256,6 +3280,8 @@ def ivr():
               p.get("ApiDigits") or "").strip()
     recorded_all = p.getlist("question")
     recorded = recorded_all[-1] if recorded_all else None
+    if (calls.get(call_id) or {}).get("expect") == "text":
+        recorded = spoken_input(p)
 
     # Load caller history once at the start of each new call, outside the global lock.
     is_new_call = call_id not in calls
@@ -3365,6 +3391,7 @@ def ivr():
                 prompt = ("כדי איך זאל דיך קענען דערקענען ווייטער, זאג ביטע דיין נאמען." if use_yiddish
                           else "כדי שאוכל לזהות אותך בשיחות הבאות, אמור בבקשה את שמך הפרטי.")
                 name_file = "n" + re.sub(r"[^0-9a-zA-Z]", "", call_id)[:10]
+                st["expect"] = "audio"
                 return Response(
                     f"read=t-{clean_for_tts(prompt)}=question,no,record,{active_record_path()},{name_file},no,yes,no",
                     mimetype="text/plain",
@@ -3424,7 +3451,7 @@ def ivr():
                 st["status"] = "idle"
                 st["turn"] += 1
                 return Response(
-                    read_command("התשובה מתעכבת נסה לשאול שוב ובסיום הקש סולמית", call_id, st["turn"]),
+                    read_command("התשובה מתעכבת נסה לשאול שוב", call_id, st["turn"]),
                     mimetype="text/plain",
                 )
             return Response(wait_command(), mimetype="text/plain")
@@ -3435,9 +3462,10 @@ def ivr():
             st["turn"] += 1
             if st.get("audio"):
                 fname = "q" + re.sub(r"[^0-9a-zA-Z]", "", call_id)[:10] + str(st["turn"])
-                cmd = f"read=f-{st['audio']}=question,no,record,{active_record_path()},{fname},no,yes,no"
+                st["expect"] = "text"
+                cmd = f"read=f-{st['audio']}=say{st['turn']},no,voice,,,,2,60,record"
                 return Response(cmd, mimetype="text/plain")
-            text = st["answer"] + " לשאלה נוספת דבר ובסיום הקש סולמית"
+            text = st["answer"] + ""
             return Response(read_command(text, call_id, st["turn"]), mimetype="text/plain")
 
             # First-time callers record their name once; it is saved against caller ID.
@@ -3447,6 +3475,7 @@ def ivr():
                 prompt = ("כדי איך זאל דיך קענען דערקענען ווייטער, זאג ביטע דיין נאמען." if use_yiddish
                           else "כדי שאוכל לזהות אותך בשיחות הבאות, אמור בבקשה את שמך המלא.")
                 name_file = "n" + re.sub(r"[^0-9a-zA-Z]", "", call_id)[:10]
+                st["expect"] = "audio"
                 return Response(
                     f"read=t-{clean_for_tts(prompt)}=question,no,record,{active_record_path()},{name_file},no,yes,no",
                     mimetype="text/plain",
