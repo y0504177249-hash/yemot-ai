@@ -3064,6 +3064,10 @@ def _pa_handle(st, mode, val, call_id, phone):
     if val == "#":
         return return_to_main_menu(st)
     if val == "*":
+        if mode == "admin" and st.get("is_admin"):
+            st["pa_mode"] = "menu"
+            st["is_admin"] = False
+            return _digits(st, personal_menu_text(phone))
         if mode in ("tpick", "block", "unblock") and st.get("is_admin"):
             st["pa_mode"] = "admin"
             return _digits(st, admin_menu_text())
