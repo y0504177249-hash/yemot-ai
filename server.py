@@ -1126,7 +1126,7 @@ def admin_menu_text(message=""):
     return (prefix + f"תפריט ניהול. מצב העוזר: {enabled}. קול: {voice}. "
             "לבדיקת מצב הקש 1. להפעלה או כיבוי של העוזר הקש 2. למענה קולי הקש 3. "
             "להחלפת קול ברירת המחדל הקש 4. להתראות ושגיאות הקש 5. לתמלולי שיחות אחרונות הקש 6. "
-            "לחסימת משתמש הקש 7. ולפתיחת חסימה הקש 8. לחזרה לאזור האישי הקש 0.")
+            "לחסימת משתמש הקש 7. ולפתיחת חסימה הקש 8. לחזרה לאזור האישי הקש 0. לחזרה לתפריט הקודם הקש כוכבית ולתפריט הראשי הקש סולמית.")
 
 
 def admin_status_text():
@@ -2159,7 +2159,7 @@ def tools_menu_text():
         "ליצירת תמונה ושליחתה למייל הקש שלוש. "
         "לקריאת קובץ באמצעות בינה מלאכותית הקש ארבע. "
         "לכתיבה וניסוח הקש חמש. לחיפוש ומחקר הקש שש. "
-        "לתכנון וחישובים הקש שבע. לשמיעת התפריט מחדש הקש תשע."
+        "לתכנון וחישובים הקש שבע. לשמיעת התפריט מחדש הקש תשע. לחזרה לתפריט הקודם הקש כוכבית ולתפריט הראשי הקש סולמית."
     )
 
 
@@ -2224,6 +2224,8 @@ def tools_area(st, p, call_id, phone, recorded, use_yiddish):
     if st.get("awaiting"):
         st["awaiting"] = False
         val = (p.get(st.get("field", "")) or "").strip()
+        if val in ("*", "#"):
+            return return_to_main_menu(st)
         if val == "0":
             st["tools_chat"] = True
             st["tools_action"] = ""
@@ -2334,7 +2336,7 @@ def assistants_menu_text(message=""):
         "לבינה החכמה הקש אחת. לבינה הישירה הקש שתיים. "
         "לבינה לשיחה והקשבה הקש שלוש. לבינת הישיבה הקש ארבע. "
         "לבינה ביידיש הקש חמש. למפת האישיות הקש שש. "
-        "לחזרה לתפריט הראשי הקש אפס."
+        "לחזרה לתפריט הראשי הקש אפס. לחזרה לתפריט הקודם הקש כוכבית. לסולמית לחזרה לתפריט הראשי."
     )
 
 
@@ -2483,7 +2485,7 @@ def forum_menu_text(message=""):
     return (
         prefix + "הפורום הקולי בעיוות קול. "
         "להאזנה להודעות האחרונות הקש אחת. לפרסום הודעה קולית חדשה הקש שתיים. "
-        "לחזרה לתפריט הראשי הקש אפס."
+        "לחזרה לתפריט הראשי הקש אפס. לחזרה לתפריט הקודם הקש כוכבית ולתפריט הראשי הקש סולמית."
     )
 
 
@@ -2693,7 +2695,7 @@ def personal_menu_text(phone, message=""):
     text = (prefix + "האזור האישי" + (" של " + name if name else "") + ". "
             "לשמיעת פרטי הפרופיל שלך הקש 1. להחלפת הקול שלך הקש 2. לעדכון השם שלך הקש 3. "
             "להפעלה או כיבוי של שמירת היסטוריית השיחות הקש 4. לשמיעת השיחה האחרונה שלך הקש 5. ")
-    return text + ("לחזרה לתפריט הראשי הקש 0." if calls.get(getattr(_tls, "call_id", ""), {}).get("main_menu") else "לשמיעה חוזרת הקש 0.")
+    return text + ("לחזרה לתפריט הראשי הקש אפס. " if calls.get(getattr(_tls, "call_id", ""), {}).get("main_menu") else "לשמיעה חוזרת הקש אפס. ") + "לחזרה לתפריט הקודם הקש כוכבית. לחזרה לתפריט הראשי הקש סולמית."
 
 
 def profile_text(phone):
@@ -2791,6 +2793,17 @@ def _pa_show(st, mode, phone):
 
 
 def _pa_handle(st, mode, val, call_id, phone):
+    if val == "#":
+        return return_to_main_menu(st)
+    if val == "*":
+        if mode == "admin" and st.get("is_admin"):
+            st["pa_mode"] = "menu"
+            st["is_admin"] = False
+            return _digits(st, personal_menu_text(phone))
+        if mode in ("tpick", "block", "unblock") and st.get("is_admin"):
+            st["pa_mode"] = "admin"
+            return _digits(st, admin_menu_text())
+        return return_to_main_menu(st)
     if mode == "menu":
         if val == "0" and st.get("main_menu"):
             st["menu_stage"] = "root"
