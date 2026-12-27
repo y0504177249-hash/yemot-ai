@@ -41,7 +41,7 @@ YEMOT_NUMBER = os.environ["YEMOT_NUMBER"]
 YEMOT_PASSWORD = os.environ["YEMOT_PASSWORD"]
 # Prefer a dedicated Yemot API key; retain account/password auth as a fallback.
 YEMOT_API_KEY = os.environ.get("YEMOT_API_KEY", "").strip()
-YEMOT_TOKEN = YEMOT_API_KEY or YEMOT_TOKEN
+YEMOT_TOKEN = YEMOT_API_KEY or f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}"
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GOOGLE_MAPS_API_KEY = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
 # Maps routing is billable; require an explicit opt-in in addition to the API key.
