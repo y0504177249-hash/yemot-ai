@@ -3561,20 +3561,21 @@ def ivr():
                 )
             return _digits(st, tools_menu_text())
 
-        # הקלטה חדשה של שאלה: מתחילים עיבוד ברקע ומשמיעים המתנה
+        # Process each caller turn within the same Yemot API request.
+        # The previous background-worker + go_to_folder polling loop could be
+        # cut off by Yemot/simulators before Gemini and voice generation finished,
+        # leaving the caller hearing repeated "please wait" messages.
         if recorded and recorded != st["last"]:
             st["last"] = recorded
             st["status"] = "processing"
             st["started"] = time.time()
-            threading.Thread(
-                target=worker,
-                args=(call_id, recorded, phone, use_yiddish or assistant_mode == "yiddish",
-                      assistant_mode, st.get("tools_action")),
-                daemon=True,
-            ).start()
-            return Response(wait_command(), mimetype="text/plain")
+            worker(
+                call_id, recorded, phone, use_yiddish or assistant_mode == "yiddish",
+                assistant_mode, st.get("tools_action"),
+            )
 
-        # עיבוד בעיצומו: פעולות יצירה עשויות לדרוש יותר זמן מהתשובה הקולית הרגילה.
+        # A synchronous worker must have completed before this request returns.
+        # Keep a defensive timeout path for any future asynchronous status.
         if st["status"] == "processing":
             processing_limit = 150 if assistant_mode == "tools" else 70
             if time.time() - st["started"] > processing_limit:
