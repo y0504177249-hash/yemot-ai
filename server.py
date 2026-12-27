@@ -1229,8 +1229,9 @@ def wait_command():
 
 
 def admin_digits_command(prompt, field, maximum=10, minimum=0):
-    # Yemot read action: variable name, max digits, min digits, keypad mode.
-    return f"read=t={clean_for_tts(prompt)}={field},,{maximum},{minimum},Digits,yes"
+    # Yemot read syntax: read=t-PROMPT=FIELD,EXISTING,MAX,MIN,WAIT,MODE,RECORD
+    # Keep an explicit 7-second keypad wait before Digits to prevent malformed reads.
+    return f"read=t-{clean_for_tts(prompt)}={field},,{maximum},{minimum},7,Digits,yes"
 
 
 def admin_menu_text(message=""):
