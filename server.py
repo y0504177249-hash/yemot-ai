@@ -2220,17 +2220,15 @@ def main_menu_text(message=""):
     prefix = (message + ". ") if message else ""
     return (
         prefix + "ברוכים הבאים למערכת הבינה. "
+        "לעוזר המרכזי עם גישה לכל הכלים הקש אפס. "
         "לתפריט העוזרים הקש אחת. "
         "לתפריט כלי הבינה המלאכותית הקש שתיים. "
         "לכלים שימושיים הקש שלוש. "
         "לאזור האישי הקש ארבע. "
         "לניהול המערכת הקש חמש. "
-        "לפורום הקולי בעיוות קול הקש שש. "
-        "להמשך השיחה האחרונה שלך הקש שבע. "
-        "לעוזר המרכזי עם גישה לכל הכלים הקש אפס. "
-        "לשמיעת התפריט מחדש הקש תשע."
+        "לשמיעת התפריט מחדש הקש תשע. "
+        "למעבר לתפריט הקודם הקש כוכבית. לחזרה לתפריט הראשי הקש סולמית."
     )
-
 
 def db_last_assistant_mode(phone):
     """סוג העוזר של ההודעה האחרונה שנשמרה למספר הזה, או ריק."""
@@ -2253,6 +2251,37 @@ def db_last_assistant_mode(phone):
         conn.close()
 
 
+def resume_last_conversation(st, call_id, phone):
+    last_mode = db_last_assistant_mode(phone)
+    labels = {mode: label for mode, label in MAIN_ASSISTANT_OPTIONS.values()}
+    labels["central"] = "העוזר המרכזי"
+    if last_mode == "tools":
+        st["menu_stage"] = "tools"
+        st["tools_chat"] = True
+        st["tools_busy"] = False
+        st["tools_recording"] = False
+        st["main_menu"] = True
+        st["status"] = "idle"
+        st["last"] = None
+        st.pop("tools_action", None)
+        st["turn"] += 1
+        return Response(read_command("ממשיכים מהשיחה האחרונה שלך בכלי הבינה. אמור את הבקשה הבאה שלך. כדי לחזור לתפריט הראשי אמור חזרה לתפריט.", call_id, st["turn"]), mimetype="text/plain")
+    if last_mode not in labels:
+        return _digits(st, utilities_menu_text("אין שיחה קודמת להמשיך"))
+    st["selected_assistant_mode"] = last_mode
+    st["menu_stage"] = "assistant_chat"
+    st["main_menu"] = True
+    st["status"] = "idle"
+    st["last"] = None
+    st["tools_chat"] = False
+    st.pop("tools_action", None)
+    st["turn"] += 1
+    if last_mode == "yiddish":
+        prompt = "מיר גייען ווייטער פון דיין לעצטן שמועס. זאג דיין בקשה אויף יידיש. צו צוריקגיין צום הויפט מעניו זאג צוריק צום מעניו."
+    else:
+        prompt = "ממשיכים מהשיחה האחרונה שלך עם " + labels[last_mode] + ". אמור את בקשתך. כדי לחזור לתפריט הראשי אמור חזרה לתפריט."
+    return Response(read_command(prompt, call_id, st["turn"]), mimetype="text/plain")
+
 def assistants_menu_text(message=""):
     prefix = (message + ". ") if message else ""
     return (
@@ -2269,6 +2298,11 @@ def main_menu_area(st, p, call_id, phone, recorded):
         st["awaiting"] = False
         val = (p.get(st.get("field", "")) or "").strip()
         stage = st.get("menu_stage", "root")
+        if val == "#":
+            return return_to_main_menu(st)
+        if val == "*":
+            st["menu_stage"] = "root"
+            return _digits(st, main_menu_text())
         if stage == "root":
             if val == "1":
                 st["menu_stage"] = "assistants"
@@ -2277,6 +2311,7 @@ def main_menu_area(st, p, call_id, phone, recorded):
                 st["menu_stage"] = "tools"
                 st["tools_chat"] = False
                 st["tools_busy"] = False
+                st["tools_recording"] = False
                 st.pop("tools_action", None)
                 return _digits(st, tools_menu_text())
             if val == "3":
@@ -2298,36 +2333,6 @@ def main_menu_area(st, p, call_id, phone, recorded):
                     return _digits(st, main_menu_text("הגישה לניהול נעולה זמנית לאחר ניסיונות כושלים"))
                 st["pa_mode"] = "code"
                 return phone_area(st, p, call_id, phone, recorded)
-            if val == "6":
-                st["menu_stage"] = "forum"
-                st["forum_stage"] = "menu"
-                return _digits(st, forum_menu_text())
-            if val == "7":
-                last_mode = db_last_assistant_mode(phone)
-                labels = {m: l for m, l in MAIN_ASSISTANT_OPTIONS.values()}
-                labels["central"] = "העוזר המרכזי"
-                if last_mode == "tools":
-                    st["menu_stage"] = "tools"
-                    st["tools_chat"] = False
-                    st["tools_busy"] = False
-                    st.pop("tools_action", None)
-                    return _digits(st, tools_menu_text())
-                if last_mode not in labels:
-                    return _digits(st, main_menu_text("אין שיחה קודמת להמשיך"))
-                st["selected_assistant_mode"] = last_mode
-                st["menu_stage"] = "assistant_chat"
-                st["main_menu"] = True
-                st["status"] = "idle"
-                st["last"] = None
-                st["tools_chat"] = False
-                st.pop("tools_action", None)
-                st["turn"] += 1
-                if last_mode == "yiddish":
-                    prompt = "מיר גייען ווייטער פון דיין לעצטן שמועס. זאג דיין בקשה אויף יידיש. צו צוריקגיין צום הויפט מעניו זאג צוריק צום מעניו."
-                else:
-                    prompt = ("ממשיכים מהשיחה האחרונה שלך עם " + labels[last_mode] +
-                              ". אמור את בקשתך. כדי לחזור לתפריט הראשי אמור חזרה לתפריט.")
-                return Response(read_command(prompt, call_id, st["turn"]), mimetype="text/plain")
             if val == "0":
                 st["selected_assistant_mode"] = "central"
                 st["menu_stage"] = "assistant_chat"
@@ -2337,38 +2342,39 @@ def main_menu_area(st, p, call_id, phone, recorded):
                 st["tools_chat"] = False
                 st.pop("tools_action", None)
                 st["turn"] += 1
+                context = ("בשיחה הקודמת שאלת: " + clean_for_tts(st.get("previous_topic", ""))[:100] + ". " if st.get("previous_topic") else "")
                 return Response(
-                    read_command(
-                        "ברוכים הבאים לעוזר הבינה המרכזי, עם גישה לכלי הבינה הזמינים עבורך. אפשר לשאול כל שאלה או לבקש לבצע משימה. כדי לחזור לתפריט הראשי אמור חזרה לתפריט.",
-                        call_id, st["turn"],
-                    ),
+                    read_command("ברוכים הבאים לעוזר הבינה המרכזי, עם גישה לכלי הבינה הזמינים עבורך. אפשר לשאול כל שאלה או לבקש לבצע משימה. " + context + "כדי לחזור לתפריט הראשי אמור חזרה לתפריט.", call_id, st["turn"]),
                     mimetype="text/plain",
                 )
             if val in ("9", ""):
                 return _digits(st, main_menu_text())
             return _digits(st, main_menu_text("לא זיהיתי את הבחירה"))
         if stage == "assistants":
-            if val in ("0", "9", ""):
+            if val in ("0", ""):
                 st["menu_stage"] = "root"
                 return _digits(st, main_menu_text())
+            if val == "9":
+                return _digits(st, assistants_menu_text())
             selected = MAIN_ASSISTANT_OPTIONS.get(val)
             if not selected:
                 return _digits(st, assistants_menu_text("לא זיהיתי את הבחירה"))
             mode, label = selected
             st["selected_assistant_mode"] = mode
             st["menu_stage"] = "assistant_chat"
+            st["main_menu"] = True
             st["status"] = "idle"
             st["last"] = None
             st["tools_chat"] = False
             st.pop("tools_action", None)
             st["turn"] += 1
-            prompt = "בחרת " + label + ". אמור את בקשתך. כדי לחזור לתפריט הראשי אמור חזרה לתפריט."
+            context = ("בשיחה הקודמת שאלת: " + clean_for_tts(st.get("previous_topic", ""))[:100] + ". אפשר להמשיך מאותו עניין או לשאול משהו חדש. ") if st.get("previous_topic") else ""
+            prompt = "בחרת " + label + ". " + context + "אמור את בקשתך. כדי לחזור לתפריט הראשי אמור חזרה לתפריט."
             if mode == "yiddish":
                 prompt = "האסט אויסגעקליבן די יידישע בינה. זאג דיין בקשה אויף יידיש. צו צוריקגיין צום הויפט מעניו זאג צוריק צום מעניו."
             return Response(read_command(prompt, call_id, st["turn"]), mimetype="text/plain")
     stage = st.get("menu_stage", "root")
     return _digits(st, assistants_menu_text() if stage == "assistants" else main_menu_text())
-
 
 def utilities_menu_text(message=""):
     prefix = (message + ". ") if message else ""
