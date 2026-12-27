@@ -341,7 +341,7 @@ LOOKUP_PROMPT = (
 CONFIG_FILE = os.environ.get("CONFIG_FILE", "/tmp/yemot_config.json")
 START_TIME = time.time()
 _store = {"settings": {}, "callers": {}, "loaded": 0.0, "source": "env", "error": "", "refreshing": False}
-_store_lock = threading.Lock()
+_store_lock = threading.RLock()
 events = collections.deque(maxlen=100)
 _forum_memory = collections.deque(maxlen=50)
 _forum_content_memory = collections.deque(maxlen=100)
