@@ -80,7 +80,7 @@ def _check_yemot_api_key():
                                 dir_names.append(name)
                     print("Yemot read-only root inventory: OK folders=" + ",".join(dir_names[:80]), flush=True)
                     # Read only extension metadata for the root and existing menu entries.
-                    for extension_file in ("ivr2:ext.ini", "ivr2:/ext.ini", "ivr2:8/ext.ini", "ivr2:0/ext.ini", "ivr2:1/ext.ini", "ivr2:2/ext.ini", "ivr2:3/ext.ini", "ivr2:4/ext.ini", "ivr2:5/ext.ini", "ivr2:6/ext.ini", "ivr2:7/ext.ini"):
+                    for extension_file in ("ivr2:ext.ini", "ivr2:/ext.ini", "ivr2:0/ext.ini", "ivr2:1/ext.ini", "ivr2:2/ext.ini", "ivr2:3/ext.ini", "ivr2:4/ext.ini", "ivr2:5/ext.ini", "ivr2:6/ext.ini", "ivr2:7/ext.ini", "ivr2:8/ext.ini", "ivr2:9/ext.ini", "ivr2:1/1/ext.ini"):
                         try:
                             file_response = requests.get(
                                 "https://www.call2all.co.il/ym/api/GetTextFile",
