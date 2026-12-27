@@ -428,6 +428,18 @@ def redact(text):
 _prompt_cache = {}
 
 
+CREATION_ACTIONS = {"podcast", "image", "writing"}
+
+
+def default_tool_clarification(action):
+    prompts = {
+        "podcast": "כדי להכין את ההסכת, למי הוא מיועד, מה אורכו הרצוי, איזה סגנון ושני נושאים חשוב לכלול?",
+        "image": "כדי ליצור את התמונה, תאר את הסגנון, הצבעים, הפרטים החשובים ולאיזו כתובת מייל לשלוח אותה.",
+        "writing": "כדי לנסח את הטקסט, למי הוא מיועד, מה מטרתו, מה האורך והסגנון הרצויים ומה חשוב לכלול?",
+    }
+    return prompts.get(action, "תן עוד פרטים על התוצר המבוקש.")
+
+
 def system_prompt():
     contacts = cfg("mail_contacts")
     extra = (cfg("extra_instructions") or "").strip()
@@ -1200,6 +1212,9 @@ def expect_input(call_id, kind):
 def read_command(prompt_text, call_id, turn):
     # שיחה רציפה: זיהוי דיבור, ההקלטה מסתיימת בשתיקה ואין צורך להקיש
     expect_input(call_id, "text")
+    st = calls.get(call_id)
+    if st is not None:
+        st["read_prompt"] = str(prompt_text or "")
     return f"read=t-{clean_for_tts(prompt_text)}=say{turn},no,voice,,,,2,60,record"
 
 
@@ -1210,6 +1225,10 @@ def spoken_input(params):
         return None
     values = params.getlist(f"say{max(turns)}")
     text = values[-1].strip()
+    # Yemot may encode keypad presses in the voice field as Digits-N; never send
+    # those control keys to speech recognition / Gemini as if they were words.
+    if re.fullmatch(r"Digits-[0-9*#]", text):
+        return None
     return f"text:{max(turns)}:{len(values)}:{text}" if text else None
 
 
@@ -3380,7 +3399,15 @@ def ivr():
               p.get("ApiDigits") or "").strip()
     recorded_all = p.getlist("question")
     recorded = recorded_all[-1] if recorded_all else None
-    if (calls.get(call_id) or {}).get("expect") == "text":
+    current_call_state = calls.get(call_id) or {}
+    if current_call_state.get("expect") == "text":
+        say_turns = [int(k[3:]) for k in p.keys() if re.fullmatch(r"say\\d+", k)]
+        if say_turns:
+            say_values = p.getlist(f"say{max(say_turns)}")
+            last_say = say_values[-1].strip() if say_values else ""
+            dtmf_match = re.fullmatch(r"Digits-([0-9*#])", last_say)
+            if dtmf_match:
+                keypad = dtmf_match.group(1)
         recorded = spoken_input(p)
 
     # Load caller history once at the start of each new call, outside the global lock.
@@ -3437,6 +3464,28 @@ def ivr():
         st.setdefault("previous_topic", previous_topic)
         st.setdefault("previous_answer", previous_turns[-1][1].strip() if previous_turns else "")
         st["t"] = time.time()
+
+        # While a voice prompt is active, Yemot can return keypad input inside sayN
+        # as Digits-X. Treat it as navigation, not as spoken content.
+        if st.get("expect") == "text" and keypad in ("*", "#"):
+            st["expect"] = None
+            if keypad == "#":
+                return return_to_main_menu(st)
+            stage_now = st.get("menu_stage", "root")
+            if stage_now in ("utility_map", "utility_chat"):
+                st["menu_stage"] = "utilities"
+                st["tools_chat"] = False
+                st["tools_busy"] = False
+                st["tools_recording"] = False
+                st["status"] = "idle"
+                return _digits(st, utilities_menu_text())
+            if stage_now == "tools":
+                return _digits(st, tools_menu_text())
+            return return_to_main_menu(st)
+        if st.get("expect") == "text" and keypad:
+            # A numeric key is not speech. Repeat the current instruction.
+            st["turn"] += 1
+            return Response(read_command(st.get("read_prompt") or "אנא אמור את בקשתך במילים", call_id, st["turn"]), mimetype="text/plain")
 
         main_menu_active = bool(st.get("main_menu") or assistant_mode == "menu")
         if main_menu_active:
