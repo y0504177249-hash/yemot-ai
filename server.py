@@ -2547,6 +2547,7 @@ def main_menu_area(st, p, call_id, phone, recorded):
                 st["pa_mode"] = "code"
                 return phone_area(st, p, call_id, phone, recorded)
             if val == "0":
+                return Response("go_to_folder=/0", mimetype="text/plain")
                 st["selected_assistant_mode"] = "central"
                 st["menu_stage"] = "assistant_chat"
                 st["main_menu"] = True
