@@ -35,7 +35,7 @@ YEMOT_NUMBER = os.environ["YEMOT_NUMBER"]
 YEMOT_PASSWORD = os.environ["YEMOT_PASSWORD"]
 # Prefer a dedicated Yemot API key; retain account/password auth as a fallback.
 YEMOT_API_KEY = os.environ.get("YEMOT_API_KEY", "").strip()
-YEMOT_TOKEN = YEMOT_API_KEY or YEMOT_TOKEN
+YEMOT_TOKEN = YEMOT_API_KEY or f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}"
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 AUDIO_PROJECT = os.environ.get("AUDIO_PROJECT", "yemot-ai-1").strip() or "yemot-ai-1"
