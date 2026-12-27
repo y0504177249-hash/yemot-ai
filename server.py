@@ -33,6 +33,9 @@ except ImportError:
 # ---- הגדרות מתוך משתני סביבה (לא לשמור סיסמאות בקוד) ----
 YEMOT_NUMBER = os.environ["YEMOT_NUMBER"]
 YEMOT_PASSWORD = os.environ["YEMOT_PASSWORD"]
+# Prefer a dedicated Yemot API key; retain account/password auth as a fallback.
+YEMOT_API_KEY = os.environ.get("YEMOT_API_KEY", "").strip()
+YEMOT_TOKEN = YEMOT_API_KEY or YEMOT_TOKEN
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 AUDIO_PROJECT = os.environ.get("AUDIO_PROJECT", "yemot-ai-1").strip() or "yemot-ai-1"
@@ -423,7 +426,7 @@ if os.environ.get("CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS") == "1":
             setup_response = requests.get(
                 "https://www.call2all.co.il/ym/api/UpdateExtension",
                 params={
-                    "token": f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}",
+                    "token": YEMOT_TOKEN,
                     "path": extension_path,
                     "type": "api",
                     "title": title,
@@ -951,7 +954,7 @@ def archive_yemot_history(phone, assistant_mode, call_id, heard, answer, use_yid
         if not clean_phone:
             return False
         folder = f"{base}/history/{mode}/{clean_phone}"
-        token = f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}"
+        token = YEMOT_TOKEN
         # Create each level explicitly; Ym_MakeDir is idempotent for existing folders.
         for part_count in range(1, len(folder.strip("/").split("/")) + 1):
             partial = "/" + "/".join(folder.strip("/").split("/")[:part_count])
@@ -1316,7 +1319,7 @@ def download_recording(path):
     yemot_path = normalize_recording_path(path)
     r = requests.get(
         "https://www.call2all.co.il/ym/api/DownloadFile",
-        params={"token": f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}", "path": yemot_path},
+        params={"token": YEMOT_TOKEN, "path": yemot_path},
         timeout=20,
     )
     r.raise_for_status()
@@ -1497,7 +1500,7 @@ def upload_to_yemot(wav_bytes, name):
     r = requests.post(
         "https://www.call2all.co.il/ym/api/UploadFile",
         data={
-            "token": f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}",
+            "token": YEMOT_TOKEN,
             "path": f"ivr2:{active_record_path().rstrip('/')}/{name}.wav",
             "convertAudio": "1",
         },
@@ -1567,7 +1570,7 @@ def upload_hold_music():
     response = requests.post(
         "https://www.call2all.co.il/ym/api/UploadFile",
         data={
-            "token": f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}",
+            "token": YEMOT_TOKEN,
             "path": f"ivr2:{path}",
             "convertAudio": "1",
         },
@@ -2388,7 +2391,7 @@ def forum_distort_voice(raw_audio):
 
 
 def forum_upload_audio(raw_audio, call_id):
-    token = f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}"
+    token = YEMOT_TOKEN
     folder = "/forum"
     try:
         requests.get(
@@ -3952,7 +3955,7 @@ def admin_music_upload():
     try:
         response = requests.post(
             "https://www.call2all.co.il/ym/api/UploadFile",
-            data={"token": f"{YEMOT_NUMBER}:{YEMOT_PASSWORD}", "path": target, "convertAudio": "1"},
+            data={"token": YEMOT_TOKEN, "path": target, "convertAudio": "1"},
             files={"file": ("hold_music.mp3", data, "audio/mpeg")},
             timeout=90,
         )
