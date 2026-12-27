@@ -3484,28 +3484,9 @@ def ivr():
         if not cfg("system_enabled"):
             return Response("id_list_message=t-העוזר אינו זמין כרגע&go_to_folder=hangup", mimetype="text/plain")
 
-        # First-time callers record their name once, before the first question.
-        if phone and not caller(phone).get("name"):
-            if not st.get("name_prompted"):
-                st["name_prompted"] = True
-                prompt = ("כדי איך זאל דיך קענען דערקענען ווייטער, זאג ביטע דיין נאמען." if use_yiddish
-                          else "כדי שאוכל לזהות אותך בשיחות הבאות, אמור בבקשה את שמך הפרטי.")
-                name_file = "n" + re.sub(r"[^0-9a-zA-Z]", "", call_id)[:10]
-                st["expect"] = "audio"
-                return Response(
-                    f"read=t-{clean_for_tts(prompt)}=question,no,record,{active_record_path()},{name_file},no,yes,no",
-                    mimetype="text/plain",
-                )
-            if st.get("name_status") == "processing":
-                return Response(wait_command(), mimetype="text/plain")
-            if recorded and not st.get("name_status"):
-                st["name_status"] = "processing"
-                threading.Thread(target=worker_name, args=(call_id, recorded, phone, use_yiddish), daemon=True).start()
-                return Response(wait_command(), mimetype="text/plain")
-            if st.get("name_status") == "done" and not st.get("name_question_prompted"):
-                st["name_question_prompted"] = True
-                prompt = ("א דאנק. וואס ווילסטו פרעגן?" if use_yiddish else "תודה. עכשיו אפשר לשאול את השאלה שלך.")
-                return Response(read_command(prompt, call_id, st["turn"]), mimetype="text/plain")
+        # Caller identity is the verified incoming phone number. Never block the first
+        # conversation by asking for a spoken name; a display name can be added later
+        # in the personal area without interrupting the IVR conversation.
 
         if assistant_mode == "tools" and not st.get("tools_chat"):
             tools_response = tools_area(st, p, call_id, phone, recorded, use_yiddish)
@@ -3567,30 +3548,6 @@ def ivr():
                 return Response(cmd, mimetype="text/plain")
             text = st["answer"] + ""
             return Response(read_command(text, call_id, st["turn"]), mimetype="text/plain")
-
-            # First-time callers record their name once; it is saved against caller ID.
-        if phone and not caller(phone).get("name"):
-            if not st.get("name_prompted"):
-                st["name_prompted"] = True
-                prompt = ("כדי איך זאל דיך קענען דערקענען ווייטער, זאג ביטע דיין נאמען." if use_yiddish
-                          else "כדי שאוכל לזהות אותך בשיחות הבאות, אמור בבקשה את שמך המלא.")
-                name_file = "n" + re.sub(r"[^0-9a-zA-Z]", "", call_id)[:10]
-                st["expect"] = "audio"
-                return Response(
-                    f"read=t-{clean_for_tts(prompt)}=question,no,record,{active_record_path()},{name_file},no,yes,no",
-                    mimetype="text/plain",
-                )
-            if st.get("name_status") == "processing":
-                return Response(wait_command(), mimetype="text/plain")
-            if st.get("name_status") == "done" and not st.get("name_question_prompted"):
-                st["last"] = st.get("name_recording")
-                st["name_question_prompted"] = True
-                prompt = ("א דאנק. וואס ווילסטו פרעגן?" if use_yiddish else "תודה. עכשיו אפשר לשאול את השאלה שלך.")
-                return Response(read_command(prompt, call_id, st["turn"]), mimetype="text/plain")
-            if st.get("name_prompted") and recorded and recorded != st.get("name_recording") and not st.get("name_status"):
-                st["name_status"] = "processing"
-                threading.Thread(target=worker_name, args=(call_id, recorded, phone, use_yiddish), daemon=True).start()
-                return Response(wait_command(), mimetype="text/plain")
 
         # Personalized opening for returning callers, general invitation for first-time callers.
         return Response(read_command(st.get("opening_greeting") or "שלום, אני כאן להמשיך מהמקום שבו עצרנו. מה תרצה להעלות היום?", call_id, st["turn"]), mimetype="text/plain")
