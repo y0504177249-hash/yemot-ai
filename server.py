@@ -510,31 +510,38 @@ app = Flask(__name__)
 # ושלוחה 8 נשארת תיקיית ההקלטות ואינה עוד תפריט ראשי.
 # מפעילים באמצעות CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS=1 ב-Render.
 if os.environ.get("CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS") == "1":
-    # Only the system root and legacy entry extension 8 lead to the new 0-5 menu.
-    # Do not rewrite numeric child folders: the IVR API handles DTMF choices itself.
-    yemot_extensions = (
-        ("ivr2:", "תפריט ראשי"),
-        ("ivr2:8", "תפריט ראשי"),
+    # The system root is the one and only API menu entry.
+    # Extension 8 remains the audio recording folder (RECORD_PATH=/8).
+    yemot_updates = (
+        {
+            "path": "ivr2:",
+            "type": "api",
+            "title": "תפריט ראשי",
+            "api_link": "https://yemot-smart-search.onrender.com/ivr?lang=he&mode=menu",
+            "api_hangup_send": "yes",
+        },
+        {
+            "path": "ivr2:8",
+            "type": "menu",
+            "title": "",
+            "api_link": "",
+            "api_hangup_send": "",
+        },
     )
-    for extension_path, title in yemot_extensions:
+    for update in yemot_updates:
+        extension_path = update["path"]
         try:
+            params = {"token": YEMOT_TOKEN, **update}
             setup_response = requests.get(
                 "https://www.call2all.co.il/ym/api/UpdateExtension",
-                params={
-                    "token": YEMOT_TOKEN,
-                    "path": extension_path,
-                    "type": "api",
-                    "title": title,
-                    "api_link": "https://yemot-smart-search.onrender.com/ivr?lang=he&mode=menu",
-                    "api_hangup_send": "yes",
-                },
+                params=params,
                 timeout=20,
             )
             setup_response.raise_for_status()
             setup_result = setup_response.json()
             if setup_result.get("responseStatus") != "OK":
                 raise RuntimeError("Yemot returned status " + str(setup_result.get("responseStatus", "unknown")))
-            print("Yemot " + extension_path + " main menu update: OK", flush=True)
+            print("Yemot " + extension_path + " type=" + update["type"] + " update: OK", flush=True)
         except Exception as setup_error:
             print("Yemot " + extension_path + " update failed:", redact(setup_error)[:300], flush=True)
 
