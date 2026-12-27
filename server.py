@@ -2101,7 +2101,7 @@ def ask_gemini(call_id, audio_bytes, phone=""):
     map_request = data.get("map_request")
     clarification_question = (data.get("clarification_question") or "").strip()
     forum_content = data.get("forum_content")
-    return_to_menu = bool(data.get("return_to_menu"))
+    # Do not let a model-side flag unexpectedly end a conversation. Only honor it\n    # when the recognized caller words explicitly request returning to a menu.\n    return_to_menu = bool(data.get("return_to_menu")) and bool(\n        re.search(r"(?:חזור|חזרה|תחזיר|תחזור).{0,24}תפריט|תפריט.{0,24}(?:ראשי|חזרה)|לתפריט הראשי", heard)\n    )
     tool_action = getattr(_tls, "tool_action", "") or ""
     suppress_actions = False
     with lock:
