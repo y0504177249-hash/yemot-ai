@@ -2902,11 +2902,16 @@ def forum_area(st, p, call_id, phone, recorded):
         val = (p.get(st.get("field", "")) or "").strip()
         stage = st.get("forum_stage", "menu")
         if stage == "menu":
-            if val in ("*", "#"):
+            if val == "#":
                 return return_to_main_menu(st)
-            if val in ("0", "9", ""):
+            if val in ("*", "0", ""):
+                if st.get("forum_parent_menu") == "utilities":
+                    st["menu_stage"] = "utilities"
+                    return _digits(st, utilities_menu_text())
                 st["menu_stage"] = "root"
                 return _digits(st, main_menu_text())
+            if val == "9":
+                return _digits(st, forum_menu_text())
             if val == "1":
                 posts = forum_recent_posts()
                 if not posts:
