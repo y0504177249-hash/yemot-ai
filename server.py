@@ -140,7 +140,7 @@ def _configure_ivr_shared_secret():
         entries = {}
         for line in contents.splitlines():
             key, sep, value = line.partition("=")
-            match = re.fullmatch(r"api_add_(\\d+)", key.strip(), re.IGNORECASE)
+            match = re.fullmatch(r"api_add_(\d+)", key.strip(), re.IGNORECASE)
             if sep and match:
                 entries[int(match.group(1))] = value.strip()
         secret_index = next(
@@ -170,7 +170,7 @@ def _configure_ivr_shared_secret():
         verify_payload = verify.json() if verify.ok else {}
         verified = str(verify_payload.get("contents") or "") if isinstance(verify_payload, dict) else ""
         if not re.search(
-            r"(?m)^api_add_" + str(secret_index) + r"=ivr_secret=" + re.escape(YEMOT_IVR_SHARED_SECRET) + r"\\s*$",
+            r"(?m)^api_add_" + str(secret_index) + r"=ivr_secret=" + re.escape(YEMOT_IVR_SHARED_SECRET) + r"\s*$",
             verified,
         ):
             raise RuntimeError("root extension shared-secret verification failed")
