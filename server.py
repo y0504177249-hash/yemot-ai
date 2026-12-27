@@ -481,38 +481,8 @@ app = Flask(__name__)
 
 # יצירה ועדכון של שש שלוחות AI בימות המשיח, לפי סגנון ושפה קבועים.
 # מפעילים פעם אחת באמצעות CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS=1 ב-Render.
-if os.environ.get("CONFIGURE_YEMOT_ASSISTANT_EXTENSIONS") == "1":
-    yemot_extensions = (
-        ("ivr2:1", "he", "smart", "רודי חכם"),
-        ("ivr2:2", "he", "edgy", "רודי עוקצן"),
-        ("ivr2:3", "he", "psychologist", "פסיכולוגית"),
-        ("ivr2:4", "he", "yeshiva", "ראש ישיבה"),
-        ("ivr2:5", "yi", "yiddish", "משפיע באידיש"),
-        ("ivr2:6", "he", "tools", "מרכז כלי AI"),
-        ("ivr2:7", "he", "personal", "אזור אישי"),
-        # Keep existing entry points working with the requested reassignment.
-        ("ivr2:1/1", "yi", "yiddish", "משפיע באידיש"),
-        ("ivr2:8", "he", "menu", "תפריט ראשי"),
-        ("ivr2:0", "he", "central", "עוזר AI מרכזי"),
-    )
-    for extension_path, language, mode, title in yemot_extensions:
-        try:
-            setup_response = requests.get(
-                "https://www.call2all.co.il/ym/api/UpdateExtension",
-                params={
-                    "token": YEMOT_TOKEN,
-                    "path": extension_path,
-                    "type": "api",
-                    "title": title,
-                    "api_link": f"https://yemot-smart-search.onrender.com/ivr?lang={language}&mode={mode}",
-                    "api_hangup_send": "yes",
-                },
-                timeout=20,
-            )
-            setup_response.raise_for_status()
-            print(f"Yemot {extension_path} mode={mode} language={language} update:", redact(setup_response.text)[:500], flush=True)
-        except Exception as setup_error:
-            print(f"Yemot {extension_path} update failed:", redact(setup_error)[:300], flush=True)
+# Yemot IVR extension changes are managed only by yemot-smart-search.
+# This service must never rewrite phone extensions.
 client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=20000))
 _clients = {}
 _tls = threading.local()
