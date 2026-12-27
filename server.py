@@ -60,7 +60,29 @@ def _check_yemot_api_key():
         except Exception:
             payload = {}
         if check.ok and isinstance(payload, dict) and payload.get("responseStatus") == "OK":
-            print("Yemot API authentication check: OK (GetSession)", flush=True)
+            system_id = str(payload.get("username") or "").strip()
+            print("Yemot API authentication check: OK (GetSession) system=" + (system_id or "not-returned"), flush=True)
+            # Read-only inventory: list root extension folders without exposing file contents.
+            try:
+                directory = requests.get(
+                    "https://www.call2all.co.il/ym/api/GetIVR2Dir",
+                    params={"token": YEMOT_API_KEY, "path": "/"},
+                    timeout=12,
+                )
+                directory_payload = directory.json() if directory.ok else {}
+                if isinstance(directory_payload, dict) and directory_payload.get("responseStatus") == "OK":
+                    root_dirs = directory_payload.get("dirs") or []
+                    dir_names = []
+                    for item in root_dirs:
+                        if isinstance(item, dict):
+                            name = str(item.get("name") or item.get("path") or "").strip()
+                            if name:
+                                dir_names.append(name)
+                    print("Yemot read-only root inventory: OK folders=" + ",".join(dir_names[:80]), flush=True)
+                else:
+                    print("Yemot read-only root inventory: unavailable", flush=True)
+            except Exception as inventory_error:
+                print("Yemot read-only root inventory: NETWORK_ERROR " + type(inventory_error).__name__, flush=True)
         else:
             status = payload.get("responseStatus", "HTTP_" + str(check.status_code)) if isinstance(payload, dict) else "INVALID_RESPONSE"
             code = payload.get("messageCode", "n/a") if isinstance(payload, dict) else "n/a"
